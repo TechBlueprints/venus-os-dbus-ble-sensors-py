@@ -18,8 +18,16 @@ class BleRoleTemperatureTests(unittest.TestCase):
         self.assertEqual(sensor['Temperature'], 22)
 
     def test_onchange_updates_immediately(self):
-        role_service = {'Offset': 3, 'Temperature': None}
-        # Simulate last raw temp tracked by update_data
+        # A reading of 15 has been published (update_data tracked it).
+        role_service = {'Offset': 0, 'Temperature': 15}
         self.role._raw_temp = 15
         self.role.offset_update(role_service, 3)
         self.assertEqual(role_service['Temperature'], 18)
+
+    def test_onchange_writes_nothing_while_the_path_shows_no_reading(self):
+        # Before the first advert, or after a marker hold expired the path
+        # to invalid: an offset change must not invent a reading.
+        role_service = {'Offset': 0, 'Temperature': None}
+        self.role._raw_temp = 15
+        self.role.offset_update(role_service, 3)
+        self.assertIsNone(role_service['Temperature'])

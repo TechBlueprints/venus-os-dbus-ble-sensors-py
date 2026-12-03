@@ -53,15 +53,24 @@ class BleRoleTemperature(BleRole):
         self._raw_temp = 0
 
     def update_data(self, role_service, sensor_data: dict):
-        # Keeping track of sensor latest value for offset updates
-        self._raw_temp = sensor_data.get('Temperature', None)
-        if self._raw_temp is None:
-            logging.warning(f"{self._plog} Temperature data not found in sensor data")
+        # An advert whose temperature is the invalid marker carries no
+        # Temperature: the path keeps its last value (BleDevice holds it
+        # for MARKER_HOLD_SECONDS), so keep the raw reading behind it too.
+        # A failed sensor sends this on every advert, so it is not a warning.
+        temperature = sensor_data.get('Temperature', None)
+        if temperature is None:
+            logging.debug(f"{self._plog} no Temperature in this advert")
             return
+        # Keeping track of sensor latest value for offset updates
+        self._raw_temp = temperature
 
         # Apply offset to temperature value
         if (offset := role_service['Offset']):
             sensor_data['Temperature'] = self._raw_temp + offset
 
     def offset_update(self, role_service, new_value):
+        # Nothing to re-offset while the path shows no reading: before the
+        # first advert, or once a marker hold has expired it to invalid.
+        if role_service['Temperature'] is None:
+            return
         role_service['Temperature'] = self._raw_temp + new_value
