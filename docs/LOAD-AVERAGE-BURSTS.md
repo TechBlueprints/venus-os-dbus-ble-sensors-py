@@ -268,8 +268,10 @@ Daily medians of the 15-minute average, from the resident recorder's hourly `ali
 | 11-28 … 12-02, after the fixes | 1.79-1.92 | 110-113 |
 
 Corrected 2026-12-03. The first version of this table, through 11-26, left out every `alive:`
-line whose bus count reads `bus ?`. The recorder writes that when it cannot read the count, and
-those hours run hot: their median 15-minute figure is 3.13 against 2.52 for the rest (181 such
+line whose bus count reads `bus ?`. The recorder writes that when the hourly line falls while a
+load event is open, because it skips the bus count then ([LOAD-FORENSICS.md](LOAD-FORENSICS.md)).
+Events open on high load, so those hours run hot by construction: their median 15-minute figure
+is 3.13 against 2.52 for the rest (181 such
 lines from 10-07 to 12-02). So each range here was a little low, by up to 0.12. The rows from
 10-08 are now recomputed from every line. The 09-24 … 10-07 row cannot be: those lines have
 rotated off the box. For 10-06 and 10-07, the two days still there, the correction was at most
@@ -339,8 +341,8 @@ them, except 5):
 
 | # | state |
 |---|---|
-| 1 | TechBlueprints/venus-os_dbus-serialbattery#550, on prod from 11-27 16:22Z |
-| 2 | dbus-aggregate-batteries `integration/all` 864150f, on prod from 11-27 17:08Z; the subscription half is also TechBlueprints/dbus-aggregate-batteries#181 |
+| 1 | on prod from 11-27 16:22Z. Upstream PR mr-manuel/venus-os_dbus-serialbattery#550, open at 12-03. In Clint's fork it is on `perf/throttle-time-since-last-full-charge` and `deploy/prod-overlay-20260823` (809f86f4), not on `master`, so a deploy from `master` would remove it |
+| 2 | on prod from 11-27 17:08Z, from `integration/all` 864150f. The subscription half is upstream PR Dr-Gigavolt/dbus-aggregate-batteries#181, open at 12-03. In Clint's fork it is on `integration/all` only, not on `main`, so a deploy from `main` would remove it |
 | 3 | both services stopped on prod 11-27 16:36Z |
 | 4 | #36, on prod from 11-27 17:07Z; one `ItemsChanged` per publish block instead of per path is #39, on prod from 21:19Z |
 | 5 | TechBlueprints/dbus-power-watchdog#13, on prod from 11-27 21:40Z: grid 0.61 → 0.08 signals/s (180 s before and after) |

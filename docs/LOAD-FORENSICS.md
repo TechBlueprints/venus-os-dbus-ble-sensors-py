@@ -110,6 +110,11 @@ promoted. Without that, the moment the box actually tripped would be the one
 moment never captured, because the event was already open.
 While an event is open, each sample is a **lean** pass (no fd walk, no wait
 channels, no bus inodes): nothing beyond one `/proc` pass while tripped.
+An hourly `alive:` line written during an open event therefore ends in
+`bus ?`. Those are the high-load hours, since events open on load. A parser
+that skips `bus ?` lines reads every load figure low: the first daily-median
+table in [LOAD-AVERAGE-BURSTS.md](LOAD-AVERAGE-BURSTS.md) did, by up to 0.12.
+Match the `load a/b/c` field alone.
 
 ## What a dump adds (on trigger only; two forks: `dmesg`, `hciconfig -a`)
 The ring (oldest first), `dmesg` tail, adapter link/scan state, and the
