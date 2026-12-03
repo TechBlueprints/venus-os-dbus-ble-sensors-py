@@ -160,7 +160,10 @@ class BleDeviceRuuvi(BleDevice):
                     'bits': 11,
                     'scale': 1000,
                     'bias': 1.6,
-                    'inval': 0x3ff,
+                    # Ruuvi spec (data-format-5-rawv2.md): 0..2046 mV above
+                    # 1.6 V, 2047 = invalid.  Upstream ruuvi.c has 0x3ff,
+                    # which is a real 2.623 V reading, not a marker.
+                    'inval': 0x7ff,
                     'flags': ['REG_FLAG_BIG_ENDIAN', 'REG_FLAG_INVALID'],
                     'sensor_type': 'voltage',       # 0.01 V
                     'deadband': DEADBAND_COIN_CELL_VOLTAGE,

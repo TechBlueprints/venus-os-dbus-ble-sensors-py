@@ -83,16 +83,18 @@ Each reg dictionary define how to extract one value from sensor manufacturer dat
 | `bits`   | Depends    | `int`               | mandatory for `VE_HEAP_STR` type else default value is based on type field                                         |
 | `scale`  | Optional   | `int`               | value to divide the raw data with                                                                                  |
 | `bias`   | Optional   | `int`               | value to add to the raw data with                                                                                  |
-| `xlate`  | Optional   | callable            | custom method to modify the raw data                                                                               |
+| `xlate`  | Optional   | callable            | custom method applied to the value after `scale` and `bias` (upstream passes it the raw field instead)              |
 | `flags`  | Optional   | `list[str]`         | list of `REG_FLAG_INVALID` (enables `inval`) or `REG_FLAG_BIG_ENDIAN` (read bytes as big-endian)                     |
-| `inval`  | Optional   | `int`               | if `REG_FLAG_INVALID` flag is set, sentinel value marking the value invalid (`None`)                               |
+| `inval`  | Optional   | `int`               | if `REG_FLAG_INVALID` flag is set, raw field value marking the data invalid: write it as the protocol spec gives it (e.g. `0x8000`, `0x7ff`), not as a scaled value |
 
 > [!NOTE]  
 > Computation are done in this order: extract `type` or `bits` length at `offset` position, `shift`, `bits` mask,
-> two’s complement conversion depending of `type`, `scale`, `bias`, `xlate`, `inval`
+> `inval`, two’s complement conversion depending of `type`, `scale`, `bias`, `xlate`.
+> `inval` is compared with the raw field, as upstream `ble-dbus.c` `load_int` does. A match drops the register from
+> that advertisement, so its D-Bus path keeps its last value (upstream publishes it as invalid instead).
 
 > [!NOTE]  
-> `xlate` can only access the raw data it is defined for. If your custom computation requires other parsed data or settings,
+> `xlate` only sees the value of the register it is defined for, already scaled and biased. If your custom computation requires other parsed data or settings,
 > override `update_data` method instead.
 
 > [!NOTE]  

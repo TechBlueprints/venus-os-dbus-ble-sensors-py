@@ -149,6 +149,22 @@ class BleDeviceVictronEnergy(BleDevice):
             return 720 + 30 * (value - 96)
         return value
 
+    # Low-battery alarm, as upstream dbus-ble-sensors has it (solarsense.c
+    # solarsense_alarms at 65bc806; ble-dbus.c alarm_level/update_alarm):
+    # below 3.2 V, and while active the level is raised by the hysteresis,
+    # so the alarm clears only once the voltage is back above 3.6 V.
+    LOW_BATTERY_LEVEL = 3.2         # V
+    LOW_BATTERY_HYSTERESIS = 0.4    # V
+
     def _get_low_battery_state(self, role_service: DbusRoleService) -> int:
-        level = 3.6 if role_service['/Alarms/LowBattery'] is True else 3.2
-        return int(role_service['BatteryVoltage'] < level)
+        # The alarm is published as the int 0/1, never as True: test it by
+        # truth, as upstream tests its N32.
+        active = bool(role_service['/Alarms/LowBattery'])
+        voltage = role_service['BatteryVoltage']
+        if voltage is None:
+            # Upstream skips an alarm whose item is not valid.
+            return int(active)
+        level = self.LOW_BATTERY_LEVEL
+        if active:
+            level += self.LOW_BATTERY_HYSTERESIS
+        return int(voltage < level)

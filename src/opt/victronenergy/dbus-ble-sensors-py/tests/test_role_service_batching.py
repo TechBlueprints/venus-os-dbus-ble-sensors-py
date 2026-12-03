@@ -167,7 +167,11 @@ def test_an_alarm_raised_by_the_advert_rides_in_the_same_signal(harness):
 def test_an_invalid_reading_does_not_split_the_advert(harness):
     """0x8000 is the RAWv2 'not available' temperature.  The parser drops
     it (the path keeps its last value), and the humidity change beside it
-    still goes out as the advert's one signal."""
+    still goes out as the advert's one signal.
+
+    Until the invalid marker was tested on the raw field this passed for
+    the wrong reason: 0x8000 was published as -163.84 °C in the same
+    signal.  The last two asserts pin the drop itself."""
     dev, svc = ruuvi_with_service()
     advert(dev, harness, 14.4, 30.3, 873.5, 2.67)
     vh.reset()
@@ -179,6 +183,8 @@ def test_an_invalid_reading_does_not_split_the_advert(harness):
 
     assert vh.signal_count() == 1
     assert '/Humidity' in vh.items_changed()[0]
+    assert '/Temperature' not in vh.items_changed()[0]
+    assert svc['Temperature'] == pytest.approx(14.4)
 
 
 def test_prod_noise_replay_is_one_signal_then_silence(harness):

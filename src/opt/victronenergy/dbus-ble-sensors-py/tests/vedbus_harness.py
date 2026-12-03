@@ -138,6 +138,9 @@ def make_role_service(ble_device, ble_role, dev_id='test_000000000000', connecte
     daemon or bus name is needed.  ``connected=True`` makes ``connect()``
     a no-op, as it is for every advertisement after the first.
     """
+    # As BleDevice.init does before it builds a role service; it also sets
+    # the role's _plog, which the role's own warnings use.
+    ble_role.check_configuration()
     svc = DbusRoleService.__new__(DbusRoleService)
     svc._ble_device = ble_device
     svc.ble_role = ble_role
