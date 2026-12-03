@@ -59,7 +59,8 @@ class BleDevice(object):
                                         # - bias   : bias to add to the value
                                         # - flags  : can be : REG_FLAG_BIG_ENDIAN, REG_FLAG_INVALID
                                         # - xlate  : custom method to be executed after data parsing
-                                        # - inval  : if flag REG_FLAG_INVALID is set, value that invalidates the data
+                                        # - inval  : if flag REG_FLAG_INVALID is set, raw field value (after shift and bits,
+                                        #            before sign, scale, bias and xlate) that invalidates the data
                                         # - roles  : list of role names concerned by the data. If not defined, all roles, if contains None, data is ignored.
             'settings': [],             # Optional,  list of dict, settings that could be set through UI
             'alarms': [],               # Optional,  list of dict, raisable alarms, defined with :
@@ -381,6 +382,13 @@ class BleDevice(object):
         # Extracting bits
         value = value & ((1 << bits) - 1)
 
+        # The invalid marker is a raw field value, so it is tested here,
+        # before sign extension, scale, bias or xlate, as upstream does
+        # (ble-dbus.c load_int).  Tested after them it never matched a
+        # signed, scaled or translated register.
+        if 'REG_FLAG_INVALID' in flags and value == reg.get('inval', None):
+            return None
+
         # Applying signed value if needed
         if _type.is_int_signed():
             signing_bit = 1 << (bits - 1)
@@ -394,8 +402,6 @@ class BleDevice(object):
             value = value + bias
         if xlate := reg.get('xlate', None):
             value = xlate(value)
-        if 'REG_FLAG_INVALID' in flags and value == reg.get('inval', None):
-            value = None
         return value
 
     def _parse_manufacturer_data(self, manufacturer_data: bytes) -> dict:

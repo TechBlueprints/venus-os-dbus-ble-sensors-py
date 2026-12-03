@@ -87,7 +87,10 @@ class BleDeviceRuuviTests(BleDeviceBaseTests):
                 'temperature': {
                     'Temperature': 8.22,
                     'Humidity': 51.695,
-                    'Pressure': 1155.35,
+                    # Pressure is raw 0xffff, the RAWv2 'not available'
+                    # (a tag with no pressure sensor): dropped, where it
+                    # was published as 1155.35 hPa before the marker was
+                    # tested on the raw field.
                     'BatteryVoltage': 2.6189999999999998,
                     'TxPower': 4.0,
                 },
@@ -109,7 +112,7 @@ class BleDeviceRuuviTests(BleDeviceBaseTests):
                 'temperature': {
                     'Temperature': 5.29,
                     'Humidity': 56.48,
-                    'Pressure': 1155.35,
+                    # Pressure is raw 0xffff: dropped, as in test_parsing_3.
                     'BatteryVoltage': 2.584,
                     'TxPower': 4.0,
                 },
