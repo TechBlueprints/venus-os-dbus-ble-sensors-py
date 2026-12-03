@@ -91,7 +91,9 @@ Each reg dictionary define how to extract one value from sensor manufacturer dat
 > Computation are done in this order: extract `type` or `bits` length at `offset` position, `shift`, `bits` mask,
 > `inval`, two’s complement conversion depending of `type`, `scale`, `bias`, `xlate`.
 > `inval` is compared with the raw field, as upstream `ble-dbus.c` `load_int` does. A match drops the register from
-> that advertisement, so its D-Bus path keeps its last value (upstream publishes it as invalid instead).
+> that advertisement, so its D-Bus path keeps its last value. After `BleDevice.MARKER_HOLD_SECONDS` (2 hours) of
+> nothing but markers, the path is published as invalid; any valid reading ends the run. Upstream publishes the
+> marker as invalid at once.
 
 > [!NOTE]  
 > `xlate` only sees the value of the register it is defined for, already scaled and biased. If your custom computation requires other parsed data or settings,

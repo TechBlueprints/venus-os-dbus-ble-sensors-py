@@ -1,5 +1,6 @@
 from __future__ import annotations
 import os
+import time
 import inspect
 import logging
 import importlib.util
@@ -35,9 +36,20 @@ class BleDevice(object):
     # Dict of name-identified device classes, key is advertised-name prefix
     NAME_CLASSES = {}
 
+    # How long a register that reports only its invalid marker keeps its
+    # last published value.  A sensor that says "not available" for a few
+    # adverts keeps showing its reading; one that has said it for two
+    # hours has failed, and its path is then published as invalid so the
+    # GUI stops showing a value that is no longer true.  Upstream publishes
+    # the marker as invalid at once.
+    MARKER_HOLD_SECONDS = 2 * 3600
+
     def __init__(self, dev_mac: str):
         self._role_services: dict = {}
         self._plog: str = None
+        # Register name -> monotonic time of the first marker in the
+        # current unbroken run of markers.  A valid reading removes it.
+        self._marker_since: dict = {}
 
         # Mandatory fields must be overloaded by subclasses, optional ones can be left as is.
         self.info = {
@@ -349,24 +361,24 @@ class BleDevice(object):
             logging.error(f"{self._plog} can not decode {reg['name']!r} as UTF-8, ignoring it")
             return None
 
-    def _load_number(self, reg: dict, manufacturer_data: bytes) -> object:  # int | float | None
-        """
-        Parse a numerical value from reg definition. Returns an int or a float.
-        """
+    def _load_raw(self, reg: dict, manufacturer_data: bytes, log: bool = True) -> 'int | None':
+        """The register's raw field: read at its offset, shifted and masked,
+        before sign extension, scale, bias or xlate.  None if the advert is
+        too short to hold it."""
         offset: int = reg['offset']
         flags: list = reg.get('flags', [])
         shift: int = reg.get('shift', None)
-        _type = reg['type']
 
         # Get data length
         if (bits := reg.get('bits', None)) is None:
-            bits = _type.int_size() * 8
+            bits = reg['type'].int_size() * 8
 
         # Check there is enough data
         size = (bits + (shift if shift is not None else 0) + 7) >> 3
         if size > len(manufacturer_data) - offset:
-            logging.error(
-                f"{self._plog} can not parse {reg['name']!r}, field is longer than manufacturer data, ignoring it")
+            if log:
+                logging.error(
+                    f"{self._plog} can not parse {reg['name']!r}, field is longer than manufacturer data, ignoring it")
             return None
 
         # Get raw value
@@ -380,7 +392,27 @@ class BleDevice(object):
             value = (value >> shift)
 
         # Extracting bits
-        value = value & ((1 << bits) - 1)
+        return value & ((1 << bits) - 1)
+
+    def _is_invalid_marker(self, reg: dict, manufacturer_data: bytes) -> bool:
+        """True if this advert carries the register's invalid marker."""
+        if 'REG_FLAG_INVALID' not in reg.get('flags', []) or not reg['type'].is_int():
+            return False
+        raw = self._load_raw(reg, manufacturer_data, log=False)
+        return raw is not None and raw == reg.get('inval', None)
+
+    def _load_number(self, reg: dict, manufacturer_data: bytes) -> object:  # int | float | None
+        """
+        Parse a numerical value from reg definition. Returns an int or a float.
+        """
+        flags: list = reg.get('flags', [])
+        _type = reg['type']
+        if (bits := reg.get('bits', None)) is None:
+            bits = _type.int_size() * 8
+
+        value = self._load_raw(reg, manufacturer_data)
+        if value is None:
+            return None
 
         # The invalid marker is a raw field value, so it is tested here,
         # before sign extension, scale, bias or xlate, as upstream does
@@ -408,6 +440,7 @@ class BleDevice(object):
         values = {}
         for role in self.info['roles']:
             values[role] = {}
+        now = time.monotonic()
         for reg in self.info['regs']:
             value = None
             if (_type := reg['type']).is_int():
@@ -418,7 +451,12 @@ class BleDevice(object):
                 logging.error(f"{self._plog} can not parse 'VE_FLOAT' type items")
 
             if value is None:
+                # A marker leaves the path at its last value (it is not
+                # written here) and starts the hold clock, once per run.
+                if self._is_invalid_marker(reg, manufacturer_data):
+                    self._marker_since.setdefault(reg.get('name'), now)
                 continue
+            self._marker_since.pop(reg.get('name'), None)
 
             if (roles := reg.get('roles', None)) and None in roles:
                 continue
@@ -521,6 +559,23 @@ class BleDevice(object):
         self._regs_by_name_cache = cache
         return cache
 
+    def _expired_markers(self, now: float) -> dict:
+        """Role name -> names of the registers that have reported nothing
+        but their invalid marker for at least MARKER_HOLD_SECONDS."""
+        expired: dict = {}
+        regs_by_name = self._regs_by_name()
+        for name, since in self._marker_since.items():
+            if now - since < self.MARKER_HOLD_SECONDS:
+                continue
+            roles = regs_by_name.get(name, {}).get('roles', None)
+            if roles is None:
+                roles = self.info['roles']
+            elif None in roles:
+                continue
+            for role in roles:
+                expired.setdefault(role, []).append(name)
+        return expired
+
     def handle_manufacturer_data(self, manufacturer_data: bytes):
         """
         Main data parsing and update method.
@@ -532,6 +587,7 @@ class BleDevice(object):
         # Parse data
         sensor_data: dict = self._parse_manufacturer_data(manufacturer_data)
         logging.debug(f"{self._plog} data {manufacturer_data!r} parsed: {sensor_data!r}")
+        expired = self._expired_markers(time.monotonic())
         for role_service in self._role_services.values():
             if not DbusBleService.get().is_device_role_enabled(self.info, role_service.ble_role.NAME) is True:
                 logging.debug(f"{self._plog} role {role_service.ble_role.NAME!r} not enabled, skipping")
@@ -550,6 +606,12 @@ class BleDevice(object):
 
                     # Update Dbus with new data
                     self._update_dbus_data(role_service, role_data)
+
+                # A register held on its marker past MARKER_HOLD_SECONDS is
+                # published as invalid, before the alarms read it.  The
+                # publisher writes None once and then dedups it.
+                for name in expired.get(role_service.ble_role.NAME, ()):
+                    self._publish_value(role_service, name, None)
 
                 # Update alarm states
                 for alarm in role_service.ble_role.info['alarms']:
