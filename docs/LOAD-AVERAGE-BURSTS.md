@@ -341,8 +341,8 @@ them, except 5):
 
 | # | state |
 |---|---|
-| 1 | on prod from 11-27 16:22Z. Upstream PR mr-manuel/venus-os_dbus-serialbattery#550, open at 12-03. In Clint's fork it is on `perf/throttle-time-since-last-full-charge` and `deploy/prod-overlay-20260823` (809f86f4), not on `master`, so a deploy from `master` would remove it |
-| 2 | on prod from 11-27 17:08Z, from `integration/all` 864150f. The subscription half is upstream PR Dr-Gigavolt/dbus-aggregate-batteries#181, open at 12-03. In Clint's fork it is on `integration/all` only, not on `main`, so a deploy from `main` would remove it |
+| 1 | on prod from 11-27 16:22Z. Upstream PR mr-manuel/venus-os_dbus-serialbattery#550, open at 12-03. In Clint's fork it reached `master` on 12-03 (TechBlueprints/venus-os_dbus-serialbattery#1, merge 38caaf4), and prod's files match `master` |
+| 2 | on prod from 11-27 17:08Z. The subscription half is upstream PR Dr-Gigavolt/dbus-aggregate-batteries#181, open at 12-03. In Clint's fork it reached `main` on 12-03 (TechBlueprints/dbus-aggregate-batteries#1, merge c561df5), and prod's files match `main` |
 | 3 | both services stopped on prod 11-27 16:36Z |
 | 4 | #36, on prod from 11-27 17:07Z; one `ItemsChanged` per publish block instead of per path is #39, on prod from 21:19Z |
 | 5 | TechBlueprints/dbus-power-watchdog#13, on prod from 11-27 21:40Z: grid 0.61 → 0.08 signals/s (180 s before and after) |
