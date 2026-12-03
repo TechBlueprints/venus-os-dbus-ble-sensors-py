@@ -25,7 +25,7 @@ depend on where in the second the kernel happens to take its sample, and that in
 | That co-movement is what produces the minutes-long excursions that trip the throttle | hypothesis: fits the trip dumps, never caught in a capture |
 | The 2026-10-17 step is the rig coming back into use | timing and mechanism fit; no before/after signal census exists, so not proven |
 | A kernel worker (`kworker/0:0-events`, ~300 wakeups/s) is the largest single item outside the fan-out | measured: in state R in 24 % of samples, somewhere between 0.1 and 0.25 of a load point; what feeds it is not identified (this kernel has no ftrace) |
-| The 11-27 fixes lowered the load average by about 1.0 | measured in one 12-minute window on each side (2.63 → 1.59 by the kernel's own samples); whole days from 11-28 decide |
+| The 11-27 fixes lowered the load average by about 0.9 | measured over five whole days: each day's median 15-minute figure from 11-28 to 12-02 is 1.79-1.92, against 2.52-3.02 for every day from 10-26 to 11-26 (overall 2.78 → 1.89). The step falls on the day of the deploys, so the fixes are the likely cause, but the rig's use was not compared ([see below](#five-whole-days-after-the-fixes-2026-11-28-to-12-02)) |
 
 ## How the load average is built here
 
@@ -260,11 +260,20 @@ Daily medians of the 15-minute average, from the resident recorder's hourly `ali
 
 | period | 15-minute median | bus connections |
 |---|---|---|
-| 09-24 … 10-07 | 1.57-1.75 | 113 |
-| 10-08 … 10-13 | 1.73-1.94 | 113 |
-| 10-14 … 10-16 | 2.04-2.11 | 113, 115 from 10-16 15:07Z |
-| 10-17 … 10-25 | 2.40-3.14 | 115-120 |
-| 10-26 … 11-26 | 2.48-2.98 | 115-117 |
+| 09-24 … 10-07 | 1.57-1.75 (not rechecked, see below) | 113 |
+| 10-08 … 10-13 | 1.75-1.94 | 113 |
+| 10-14 … 10-16 | 2.04-2.13 | 113, 115 from 10-16 15:07Z |
+| 10-17 … 10-25 | 2.52-3.25 | 115-120 |
+| 10-26 … 11-26 | 2.52-3.02 | 115-117 |
+| 11-28 … 12-02, after the fixes | 1.79-1.92 | 110-113 |
+
+Corrected 2026-12-03. The first version of this table, through 11-26, left out every `alive:`
+line whose bus count reads `bus ?`. The recorder writes that when it cannot read the count, and
+those hours run hot: their median 15-minute figure is 3.13 against 2.52 for the rest (181 such
+lines from 10-07 to 12-02). So each range here was a little low, by up to 0.12. The rows from
+10-08 are now recomputed from every line. The 09-24 … 10-07 row cannot be: those lines have
+rotated off the box. For 10-06 and 10-07, the two days still there, the correction was at most
+0.03. The bus column comes from the lines that have a count.
 
 What the service logs show for those days:
 
@@ -428,9 +437,63 @@ now coincide at 810-820 ms where they were 300 ms apart. By the arithmetic above
 change the 15-minute figure.
 
 **What this does not show.** It is one 12-minute window on each side, a day apart, at different
-times of day and with the rig doing different things. The daily medians of the 15-minute
-average decide: from the `alive:` lines, whole UTC days from 11-28 against the 2.48-2.98 of
-10-26 to 11-26. Three or more whole days below 2.48 is the first real evidence.
+times of day and with the rig doing different things. Whole days decide, and the next section has
+five of them.
+
+## Five whole days after the fixes (2026-11-28 to 12-02)
+
+These figures come from the recorder's hourly `alive:` lines, counting every line including the
+`bus ?` ones ([see the correction above](#the-2026-10-17-step)). They were read 2026-12-03.
+
+| UTC day | median 15m | highest 15m | highest 5m | hours below 2.52 |
+|---|---|---|---|---|
+| 11-28 | 1.79 | 2.74 | 3.15 | 23 of 24 |
+| 11-29 | 1.89 | 2.46 | 3.11 | 24 of 24 |
+| 11-30 | 1.89 | 2.82 | 4.07 | 23 of 24 |
+| 12-01 | 1.92 | 2.83 | 3.55 | 22 of 24 |
+| 12-02 | 1.92 | 2.70 | 3.72 | 23 of 24 |
+| 10-26 … 11-26 (32 days) | 2.52-3.02 a day, 2.78 overall | 5.25 | 6.20 | 192 of 765 |
+
+- **The two ranges do not overlap.** The highest day after the fixes (1.92) is 0.60 below the
+  lowest day before them (2.52).
+- **The size of the drop.** The overall median fell from 2.78 to 1.89, a drop of 0.89. That is
+  inside the −0.55 to −1.1 predicted with fix 3, and a little under the 1.04 that the single
+  windows above gave.
+- **The step lands on the day of the deploys:**
+
+  | period | median 15m |
+  |---|---|
+  | 11-26, whole day | 2.99 |
+  | 11-27, the 16 hours before 16:00Z (the first deploy was at 16:22Z) | 2.58 |
+  | 11-27, the two hours from 22:00Z (after the last deploy) | 1.74 |
+
+  A change in how the rig is used would have to fall on that same afternoon by coincidence.
+- **The throttle has not tripped since its fix went live.** No `load_throttle: tripped` line
+  appears in the service log from the deploy at 11-26 15:31Z to 12-03 02:11Z. The search covered
+  every throttle line back to 11-10.
+- **The lower load matters as much as the new threshold.** In the baseline, the hourly lines
+  caught the 5-minute figure at or above the old trip point of 6.0 three times:
+
+  | time (UTC) | 5-minute figure |
+  |---|---|
+  | 11-01 05:04Z | 6.13 |
+  | 11-06 01:21Z | 6.01 |
+  | 11-23 20:21Z | 6.20 |
+
+  The throttle itself tripped 129 times from 10-17 to 11-26; hourly lines miss most moments
+  like these. After the fixes the highest hourly 5-minute figure is 4.07. Even the old threshold
+  would probably have stayed quiet. Hourly lines cannot prove that, because they cannot see
+  between samples.
+- **Bus connections fell from 115-117 to 110-113.** At least two of those are `hub4control` and
+  `dbus-fronius`, stopped on 11-27. The rest was not traced.
+
+**What this does not show:**
+- How the rig was used. The 10-17 step came from the rig going into use with the air
+  conditioners on (see the 10-17 step section above). If it is used less in December, part of the
+  drop is that. The step's timing argues against that being most of it, and nothing more.
+- Five days in early December say nothing about a summer week with the air conditioners
+  running.
+- The recipient count of six is still inferred, not read from the bus daemon.
 
 ## Instruments, and what they cannot say
 
@@ -488,3 +551,10 @@ before and after the Power Watchdog deploy), 21:45:07-21:57:13 (all-signal liste
 phase table: 16:13:43-16:28:43, 17:07:14-17:07:44, 17:08:43-17:23:43, 21:03:48-21:18:48 and
 21:20:31-21:35:31 (publishers). `dump-20261127T213108Z` and `dump-20261127T220438Z` fall inside
 these windows; label them measurement-induced.
+
+## Measurement log (UTC, 2026-12-03)
+
+No sampler ran for the five-day figures, only two reads of the logs: one at 02:11Z, and one of
+the whole `alive:` history shortly after 03:56Z. A 45-second `btmon` capture ran from 03:55:16
+to 03:56:02Z, for a check of the sensor values and not for this document. No dump falls inside
+it.
